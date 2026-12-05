@@ -28,7 +28,8 @@ Telegram guruhiga yuborilgan Excel (.xlsx) javob varaqalarini avtomatik qabul qi
    ```
    npm install
    ```
-4. `.env.example` faylidan nusxa olib, nomini `.env` ga o'zgartiring. Ichini to'ldiring:
+4. Repoda tayyor `.env` fayli bor (ichida kalitlar yo'q, faqat nima yozish kerakligi
+   yozilgan). Uni oching va kerakli joylarini to'ldiring:
    ```
    BOT_TOKEN=shu_yerga_botfather_bergan_token
    SAVE_DIR=C:\ExcelFayllar
