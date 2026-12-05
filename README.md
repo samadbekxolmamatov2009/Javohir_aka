@@ -1,1 +1,73 @@
-# Javohir_aka
+# Javohir aka — Excel javob varaqalari boti
+
+Telegram guruhiga yuborilgan Excel (.xlsx) javob varaqalarini avtomatik qabul qiladi:
+
+- Agar fayl `template/Namuna.xlsx` dagi tuzilishga **aynan mos** bo'lsa (ustunlar bir xil) —
+  ichini tekshirmasdan, shunchaki ketma-ket raqam beradi (`1.xlsx`, `2.xlsx`, ...).
+- Agar fayl namunadan **farq qilsa** (ustunlar tartibi boshqa, sarlavhalar boshqacha yozilgan,
+  ustun yetishmasa yoki ortiqcha ustun bo'lsa) — ustunlarni nomi bo'yicha tanib, namuna
+  shakliga moslab qayta yasaydi va shundan keyin raqam beradi.
+- Natija guruhda javob xabari sifatida yoziladi: fayl nomi va (agar tuzatilgan bo'lsa)
+  qaysi ustunlar topilmagani haqida qisqa eslatma bilan.
+
+## 1. Botni Telegram'da yaratish
+
+1. Telegram'da **@BotFather**ga yozing, `/newbot` buyrug'ini yuboring, nom va username bering.
+2. Sizga **token** beriladi (masalan `123456:ABC-...`) — uni saqlab qo'ying, hech kimga bermang.
+3. **Muhim**: bot guruhdagi hamma xabarlarni (jumladan boshqa odamlar yuborgan Excel
+   fayllarni) ko'rishi uchun, @BotFather'da: `/mybots` → botingizni tanlang → **Bot Settings**
+   → **Group Privacy** → **Turn off**. (Yoki botni guruhda **administrator** qiling — ikkisining
+   birortasi kifoya.)
+4. Botni kerakli Telegram guruhiga qo'shing.
+
+## 2. Kompyuterga (Windows) o'rnatish
+
+1. [Node.js](https://nodejs.org) ni yuklab o'rnating (LTS versiya).
+2. Bu papkani (`javohir_aka`) kompyuteringizga ko'chiring.
+3. Shu papkada terminal (yoki `cmd`) oching va yozing:
+   ```
+   npm install
+   ```
+4. `.env.example` faylidan nusxa olib, nomini `.env` ga o'zgartiring. Ichini to'ldiring:
+   ```
+   BOT_TOKEN=shu_yerga_botfather_bergan_token
+   SAVE_DIR=C:\ExcelFayllar
+   ALLOWED_CHAT_ID=
+   ```
+   - `SAVE_DIR` — fayllar saqlanadigan papka manzili. Yo'q bo'lsa, bot o'zi yaratadi.
+   - `ALLOWED_CHAT_ID` — ixtiyoriy. Agar bot faqat bitta guruhda ishlashi kerak bo'lsa,
+     shu guruhning chat ID'sini yozing (bot guruhga biror narsa yozsa, konsolda chat ID
+     ko'rinadi — shuni qo'yib, botni qayta ishga tushirsangiz bo'ladi). Bo'sh qoldirsangiz,
+     bot qo'shilgan har qanday joyda ishlaydi.
+
+## 3. Ishga tushirish
+
+- `start.bat` faylini ikki marta bosing — terminal oynasi ochilib, bot ishga tushadi.
+- Yoki terminalda: `npm start`
+- Bot ishlashi uchun shu oyna/komputer **ochiq va internetga ulangan** turishi kerak.
+  Kompyuterni o'chirsangiz, bot to'xtaydi.
+
+## 4. Sinab ko'rish
+
+Kodni o'zgartirgandan keyin tekshirish uchun (ikkita sinov fayl — bittasi namunaga mos,
+bittasi "buzilgan" — avtomatik yasaladi va natija tekshiriladi):
+```
+npm test
+```
+
+## Papka tuzilishi
+
+```
+index.js               — botning asosiy fayli (Telegram bilan ishlaydi)
+src/excelHandler.js    — Excel fayllarni solishtirish va moslashtirish mantiqi
+src/headerKeys.js      — sarlavhalarni "kalit"ga aylantirish (nom/raqam bo'yicha moslashtirish)
+src/fileNaming.js      — keyingi ketma-ket raqamni topish
+template/Namuna.xlsx   — asosiy namuna fayl (shu yerga qarab moslashtiriladi)
+test/run-test.js       — avtomatik sinov
+```
+
+## Namunani o'zgartirish
+
+Agar kelajakda javob varaqasi shakli o'zgarsa, shunchaki `template/Namuna.xlsx` faylini
+yangisiga almashtiring — bot avtomatik ravishda yangi shaklga qarab ishlay boshlaydi
+(botni qayta ishga tushirish kerak).
