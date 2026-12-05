@@ -10,10 +10,21 @@ const chatAuth = require('./src/chatAuth');
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const SAVE_DIR = path.resolve(process.env.SAVE_DIR || './saqlangan');
 const ALLOWED_CHAT_ID = process.env.ALLOWED_CHAT_ID ? String(process.env.ALLOWED_CHAT_ID) : null;
+const ADMIN_IDS = (process.env.ADMIN_IDS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 if (!BOT_TOKEN) {
   console.error('Xatolik: .env faylida BOT_TOKEN ko\'rsatilmagan.');
   process.exit(1);
+}
+
+if (!ALLOWED_CHAT_ID && ADMIN_IDS.length === 0) {
+  console.warn(
+    'Ogohlantirish: .env faylida ADMIN_IDS ko\'rsatilmagan. Bot guruhga qo\'shilganda ' +
+    'hech kimdan tasdiq so\'ray olmaydi va hech qaysi guruhda ishlamaydi.'
+  );
 }
 
 const EXCEL_EXT_RE = /\.(xlsx|xls)$/i;
@@ -41,28 +52,42 @@ function downloadToFile(url, destPath) {
   });
 }
 
-async function sendConfirmPrompt(ctx, chatId) {
-  chatAuth.setStatus(chatId, 'pending');
-  await ctx.telegram.sendMessage(
-    chatId,
-    'Botni shu guruhga SIZ qo\'shdingizmi?\n\nFaqat guruh adminlari javob berishi mumkin. "Yo\'q" bosilsa, bot bu guruhda ishlamaydi va chiqib ketadi.',
-    Markup.inlineKeyboard([
-      Markup.button.callback('✅ Ha, men qo\'shdim', 'auth_yes'),
-      Markup.button.callback('❌ Yo\'q', 'auth_no'),
-    ])
-  );
+function isBotAdmin(userId) {
+  return ADMIN_IDS.includes(String(userId));
 }
 
-async function isSenderAdmin(ctx) {
-  try {
-    const member = await ctx.telegram.getChatMember(ctx.chat.id, ctx.from.id);
-    return member.status === 'administrator' || member.status === 'creator';
-  } catch {
-    return false;
+// Guruhga qo'shilganda, guruhga EMAS — to'g'ridan-to'g'ri ADMIN_IDS'dagi
+// shaxslarning shaxsiy chatiga tasdiq so'rab xabar yuboradi.
+async function askAdminsForApproval(telegram, chat) {
+  chatAuth.setStatus(chat.id, 'pending');
+
+  if (ADMIN_IDS.length === 0) {
+    console.warn(`Guruh "${chat.title}" (${chat.id}) uchun so'rov yuborilmadi: ADMIN_IDS bo'sh.`);
+    return;
+  }
+
+  const text =
+    `🔔 Bot yangi guruhga qo'shildi:\n` +
+    `"${chat.title}" (ID: ${chat.id})\n\n` +
+    `Shu guruhda ishlashiga ruxsat berasizmi?`;
+  const keyboard = Markup.inlineKeyboard([
+    Markup.button.callback('✅ Ha', `auth_yes:${chat.id}`),
+    Markup.button.callback('❌ Yo\'q', `auth_no:${chat.id}`),
+  ]);
+
+  for (const adminId of ADMIN_IDS) {
+    try {
+      await telegram.sendMessage(adminId, text, keyboard);
+    } catch (err) {
+      console.error(
+        `Admin (${adminId}) ga xabar yuborib bo'lmadi: ${err.message}. ` +
+        `Admin botga avval shaxsiy xabar yozib (/start), chatni ochib qo'yishi kerak.`
+      );
+    }
   }
 }
 
-// Bot guruhga (yangidan) qo'shilganda, adminlardan tasdiq so'raydi.
+// Bot guruhga (yangidan) qo'shilganda ishga tushadi.
 bot.on('my_chat_member', async (ctx) => {
   const update = ctx.update.my_chat_member;
   const chat = update.chat;
@@ -76,30 +101,37 @@ bot.on('my_chat_member', async (ctx) => {
 
   if (wasOut && isIn) {
     if (ALLOWED_CHAT_ID) return; // bitta chatga qattiq bog'langan bo'lsa, so'rovsiz ishlaydi
-    await sendConfirmPrompt(ctx, chat.id);
+    await askAdminsForApproval(ctx.telegram, chat);
   }
 });
 
-bot.action('auth_yes', async (ctx) => {
-  if (!(await isSenderAdmin(ctx))) {
-    return ctx.answerCbQuery('Faqat guruh adminlari tasdiqlashi mumkin.', { show_alert: true });
+bot.action(/^auth_yes:(-?\d+)$/, async (ctx) => {
+  const groupChatId = ctx.match[1];
+  if (!isBotAdmin(ctx.from.id)) {
+    return ctx.answerCbQuery('Siz botni boshqarish huquqiga ega emassiz.', { show_alert: true });
   }
-  chatAuth.setStatus(ctx.chat.id, 'yes');
+  chatAuth.setStatus(groupChatId, 'yes');
   await ctx.answerCbQuery('Tasdiqlandi ✅');
-  await ctx.editMessageText('✅ Tasdiqlandi. Bot shu guruhda ishlay boshladi.');
+  await ctx.editMessageText(`✅ Tasdiqlandi (guruh ID: ${groupChatId}). Bot shu guruhda ishlay boshladi.`);
+  try {
+    await ctx.telegram.sendMessage(groupChatId, '✅ Bot ishlashga ruxsat oldi. Excel fayllarni qabul qila boshladi.');
+  } catch (err) {
+    console.error('Guruhga xabar yuborib bo\'lmadi:', err.message);
+  }
 });
 
-bot.action('auth_no', async (ctx) => {
-  if (!(await isSenderAdmin(ctx))) {
-    return ctx.answerCbQuery('Faqat guruh adminlari tasdiqlashi mumkin.', { show_alert: true });
+bot.action(/^auth_no:(-?\d+)$/, async (ctx) => {
+  const groupChatId = ctx.match[1];
+  if (!isBotAdmin(ctx.from.id)) {
+    return ctx.answerCbQuery('Siz botni boshqarish huquqiga ega emassiz.', { show_alert: true });
   }
-  chatAuth.setStatus(ctx.chat.id, 'no');
+  chatAuth.setStatus(groupChatId, 'no');
   await ctx.answerCbQuery('Bekor qilindi.');
-  await ctx.editMessageText("❌ Bekor qilindi. Bot bu guruhda ishlamaydi, hozir chiqib ketadi.");
+  await ctx.editMessageText(`❌ Bekor qilindi (guruh ID: ${groupChatId}). Bot shu guruhdan chiqib ketadi.`);
   try {
-    await ctx.leaveChat();
+    await ctx.telegram.leaveChat(groupChatId);
   } catch (err) {
-    console.error("Guruhdan chiqishda xatolik:", err.message);
+    console.error('Guruhdan chiqishda xatolik:', err.message);
   }
 });
 
@@ -108,13 +140,11 @@ bot.on('document', async (ctx) => {
   const chatId = String(ctx.chat.id);
 
   if (!chatAuth.isAuthorized(chatId, ALLOWED_CHAT_ID)) {
-    const status = chatAuth.getStatus(chatId);
-    if (!ALLOWED_CHAT_ID && !status) {
-      // Bot qo'shilgani sababli my_chat_member kelmagan bo'lsa (masalan bot
-      // o'chiq paytda qo'shilgan bo'lsa), shu yerda so'rab qo'yamiz.
-      await sendConfirmPrompt(ctx, chatId);
-    } else if (status === 'pending') {
-      await ctx.reply('⏳ Avval guruh admini yuqoridagi xabarni tasdiqlashi kerak.');
+    // Guruhga hech narsa yozmaymiz — tasdiqlash faqat ADMIN_IDS'ning shaxsiy
+    // chatida bo'ladi. Agar hali so'ralmagan bo'lsa (masalan bot o'chiq
+    // paytda guruhga qo'shilgan bo'lsa), shu yerda admin(lar)ga so'rov yuboramiz.
+    if (!ALLOWED_CHAT_ID && !chatAuth.getStatus(chatId)) {
+      await askAdminsForApproval(ctx.telegram, ctx.chat);
     }
     return;
   }

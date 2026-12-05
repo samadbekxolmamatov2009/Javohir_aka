@@ -12,18 +12,28 @@ Telegram guruhiga yuborilgan Excel (.xlsx) javob varaqalarini avtomatik qabul qi
 
 ## Guruhga qo'shilganda tasdiqlash
 
-Bot biror guruhga qo'shilganda, avtomatik ravishda shu guruhga xabar yozadi:
-**"Botni shu guruhga SIZ qo'shdingizmi?"** — tugmalari bilan (✅ Ha / ❌ Yo'q).
+Bot biror guruhga qo'shilganda, guruhga HECH NARSA yozmaydi — buning o'rniga
+`.env` dagi **`ADMIN_IDS`** da ko'rsatilgan shaxs(lar)ning **shaxsiy chatiga**
+xabar yuboradi: *"Bot yangi guruhga qo'shildi: ... Ishlashiga ruxsat berasizmi?"*
+(✅ Ha / ❌ Yo'q tugmalari bilan).
 
-- Faqat shu guruhning **adminlari** javob bera oladi (boshqa a'zo bossa, "faqat admin
-  tasdiqlashi mumkin" degan ogohlantirish chiqadi).
-- **"Ha"** bosilsa — bot shu guruhda ishlay boshlaydi (Excel fayllarni qabul qiladi).
+- Faqat `ADMIN_IDS` ro'yxatidagi Telegram ID'lar javob bera oladi — boshqa
+  hech kim (guruh admini bo'lsa ham) bu tugmani bosolmaydi.
+- **"Ha"** bosilsa — bot shu guruhda ishlay boshlaydi (Excel fayllarni qabul qiladi),
+  va guruhga "✅ Bot ishlashga ruxsat oldi" deb xabar yozadi.
 - **"Yo'q"** bosilsa — bot bu guruhda ishlamaydi va **guruhdan chiqib ketadi**.
-- Admin javob berguncha, guruhga Excel fayl tashlansa ham, bot hali ishlamaydi —
-  "avval admin tasdiqlashi kerak" deb eslatib qo'yadi.
+- Admin javob berguncha, guruhga Excel fayl tashlansa ham, bot **hech qanday
+  javob yozmaydi** (guruhda sukut saqlaydi).
+
+**Muhim:** `ADMIN_IDS`ga yozilgan har bir odam botga avval **shaxsiy ravishda
+kamida bitta marta yozgan** (masalan bir marta "Start" bosgan) bo'lishi kerak —
+aks holda Telegram bot ularga birinchi bo'lib yozishiga ruxsat bermaydi, va
+so'rov xabari yetib bormaydi (konsolda shu haqda ogohlantirish chiqadi).
+
+O'z Telegram ID'ingizni bilish uchun Telegram'da **@userinfobot** ga yozing.
 
 (`.env` da `ALLOWED_CHAT_ID` to'ldirilgan bo'lsa, bot faqat o'sha bitta guruhda —
-so'rovsiz, avtomatik — ishlaydi; boshqa hech qaysi guruhda ishlamaydi.)
+so'rovsiz, avtomatik — ishlaydi; `ADMIN_IDS` mexanizmi shu holda ishlamaydi.)
 
 ## 1. Botni Telegram'da yaratish
 
