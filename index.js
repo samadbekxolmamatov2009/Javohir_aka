@@ -162,9 +162,18 @@ bot.catch((err) => {
 
 fs.mkdirSync(SAVE_DIR, { recursive: true });
 
-bot.launch({ allowedUpdates: ['message', 'callback_query', 'my_chat_member'] }).then(() => {
-  console.log('Bot ishga tushdi.');
-  console.log('Fayllar saqlanadigan papka:', SAVE_DIR);
+// Eslatma: bot.launch() ning promise'i bot TO'XTAGANDA (stop chaqirilganda)
+// to'liq bajariladi, darhol emas — shuning uchun "ishga tushdi" xabarini
+// ikkinchi argument (onLaunch callback) orqali, botInfo olingan zahoti chiqaramiz.
+bot.launch(
+  { allowedUpdates: ['message', 'callback_query', 'my_chat_member'] },
+  () => {
+    console.log('Bot ishga tushdi.');
+    console.log('Fayllar saqlanadigan papka:', SAVE_DIR);
+  }
+).catch((err) => {
+  console.error('Botni ishga tushirishda xatolik:', err.message);
+  process.exit(1);
 });
 
 process.once('SIGINT', () => bot.stop('SIGINT'));
