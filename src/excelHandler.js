@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
 const { buildKeyMap, normalizeText } = require('./headerKeys');
@@ -97,13 +98,13 @@ async function loadWorkbook(filePath) {
 }
 
 /**
- * Kelgan faylni namunaga solishtiradi va moslab saqlaydi.
+ * Kelgan faylni namunaga solishtiradi.
  * - Agar sarlavhalar (ustunlar) aynan namunaga mos kelsa ("kodlangan" holat) —
- *   ustunlar bo'yicha hech qanday eslatma chiqmaydi.
+ *   faylning ICHKI MA'LUMOTLARI umuman o'qilmaydi/o'zgartirilmaydi, faqat
+ *   bor faylning o'zi ko'chirib, yangi nom beriladi (xavfsiz va tez yo'l).
  * - Mos kelmasa ("tuzatildi" holat) — ustunlarni nomi/pozitsiyasi bo'yicha
- *   moslab, namuna shakliga solib yangi fayl yasaydi.
- * - Ikkala holatda ham: barcha javoblari 0 bo'lgan (testni ishlamagan)
- *   o'quvchilarning qatori chiqarib tashlanadi, qolganlari qayta raqamlanadi.
+ *   moslab, namuna shakliga solib yangi fayl yasaydi, va barcha javoblari 0
+ *   bo'lgan (testni ishlamagan) o'quvchilarning qatori chiqarib tashlanadi.
  */
 async function processIncomingFile(inputPath, saveDir) {
   ensureDir(saveDir);
@@ -121,6 +122,14 @@ async function processIncomingFile(inputPath, saveDir) {
   const finalPath = path.join(saveDir, finalName);
 
   const exactMatch = keysEqual(templateInfo.keys, incomingInfo.keys);
+
+  if (exactMatch) {
+    // Fayl allaqachon namuna formatida — ichiga tegmasdan, o'zgartirmasdan
+    // faqat ko'chiramiz (shared formula va h.k. buzilib, xatolik chiqmasligi
+    // uchun ham eng xavfsiz yo'l shu).
+    fs.copyFileSync(inputPath, finalPath);
+    return { finalName, status: 'kodlangan', warnings: [] };
+  }
 
   // --- Moslashtirish (mapping) ---
   const incomingColByKey = new Map();
