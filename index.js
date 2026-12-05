@@ -161,17 +161,25 @@ bot.on('document', async (ctx) => {
 
     const result = await processIncomingFile(tmpPath, SAVE_DIR);
 
-    await ctx.reply(result.finalName, { reply_to_message_id: ctx.message.message_id });
+    const numberOnly = result.finalName.replace(/\.xlsx$/i, '');
+    await ctx.reply(numberOnly, { reply_to_message_id: ctx.message.message_id });
     console.log(`[OK] ${fileName} -> ${result.finalName} (${result.status})`);
     if (result.warnings.length) {
       console.log(`  eslatmalar: ${result.warnings.join(' | ')}`);
     }
   } catch (err) {
     console.error('Xatolik:', err);
-    await ctx.reply(
-      `❌ "${fileName}" faylini qabul qilishda xatolik yuz berdi:\n${err.message}`,
-      { reply_to_message_id: ctx.message.message_id }
-    );
+    const msg = err.message || '';
+    let userMsg;
+    if (/central directory|not a valid zip|invalid signature/i.test(msg)) {
+      userMsg =
+        `❌ "${fileName}" ochilmadi — bu fayl PAROL bilan himoyalangan yoki eski .xls ` +
+        `formatda bo'lishi mumkin. Excel'da faylni oching, parolni (Himoya) olib tashlang ` +
+        `va qayta ".xlsx" sifatida saqlab, shundan keyin qayta yuboring.`;
+    } else {
+      userMsg = `❌ "${fileName}" faylini qabul qilishda xatolik yuz berdi:\n${msg}`;
+    }
+    await ctx.reply(userMsg, { reply_to_message_id: ctx.message.message_id });
   } finally {
     fs.unlink(tmpPath, () => {});
   }
