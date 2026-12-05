@@ -3,12 +3,17 @@
 Telegram guruhiga yuborilgan Excel (.xlsx) javob varaqalarini avtomatik qabul qiladi:
 
 - Agar fayl `template/Namuna.xlsx` dagi tuzilishga **aynan mos** bo'lsa (ustunlar bir xil) —
-  ichini tekshirmasdan, shunchaki ketma-ket raqam beradi (`1.xlsx`, `2.xlsx`, ...).
+  ustunlar bo'yicha hech qanday eslatma chiqmaydi, shunchaki ketma-ket raqam beradi
+  (`1.xlsx`, `2.xlsx`, ...).
 - Agar fayl namunadan **farq qilsa** (ustunlar tartibi boshqa, sarlavhalar boshqacha yozilgan,
-  ustun yetishmasa yoki ortiqcha ustun bo'lsa) — ustunlarni nomi bo'yicha tanib, namuna
-  shakliga moslab qayta yasaydi va shundan keyin raqam beradi.
-- Natija guruhda javob xabari sifatida yoziladi: fayl nomi va (agar tuzatilgan bo'lsa)
-  qaysi ustunlar topilmagani haqida qisqa eslatma bilan.
+  ustun yetishmasa yoki ortiqcha ustun bo'lsa) — ustunlarni nomi/pozitsiyasi bo'yicha tanib,
+  namuna shakliga moslab qayta yasaydi. Masalan, namunada 36-45 oralig'idagi savollar ikki
+  marta yozilgan bo'lsa-yu, kelgan faylda ular ketma-ket (36,37,38...55) raqamlangan bo'lsa ham,
+  bot buni tanib, to'g'ri joylarga moslab qo'yadi.
+- **Barcha javoblari 0 bo'lgan** (ya'ni birorta ham to'g'ri javobi yo'q — testni umuman
+  ishlamagan) o'quvchining qatori chiqarib tashlanadi, qolganlari qayta raqamlanadi.
+- Natija guruhda javob xabari sifatida saqlangan **fayl nomi** bilan yoziladi (masalan `7.xlsx`),
+  boshqa hech qanday qo'shimcha matn yozilmaydi.
 
 ## Guruhga qo'shilganda tasdiqlash
 

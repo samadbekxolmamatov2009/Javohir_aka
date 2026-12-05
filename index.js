@@ -161,20 +161,11 @@ bot.on('document', async (ctx) => {
 
     const result = await processIncomingFile(tmpPath, SAVE_DIR);
 
-    const senderName = [ctx.message.from.first_name, ctx.message.from.last_name].filter(Boolean).join(' ');
-    let text;
-    if (result.status === 'kodlangan') {
-      text = `✅ Fayl qabul qilindi: ${result.finalName}\n(Fayl allaqachon namuna formatida edi, shunchaki raqam berildi)`;
-    } else {
-      text = `✅ Fayl qabul qilindi: ${result.finalName}\n(Fayl namunaga moslab tuzatildi)`;
-      if (result.warnings.length) {
-        text += `\n\n⚠️ Eslatmalar:\n- ${result.warnings.join('\n- ')}`;
-      }
-    }
-    if (senderName) text += `\n\nYubordi: ${senderName}`;
-
-    await ctx.reply(text, { reply_to_message_id: ctx.message.message_id });
+    await ctx.reply(result.finalName, { reply_to_message_id: ctx.message.message_id });
     console.log(`[OK] ${fileName} -> ${result.finalName} (${result.status})`);
+    if (result.warnings.length) {
+      console.log(`  eslatmalar: ${result.warnings.join(' | ')}`);
+    }
   } catch (err) {
     console.error('Xatolik:', err);
     await ctx.reply(

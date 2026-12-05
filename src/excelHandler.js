@@ -1,4 +1,3 @@
-const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
 const { buildKeyMap, normalizeText } = require('./headerKeys');
@@ -98,12 +97,13 @@ async function loadWorkbook(filePath) {
 }
 
 /**
- * Kelgan faylni namunaga solishtiradi.
- * - Agar sarlavhalar (ustunlar) aynan namunaga mos kelsa: ichini tekshirmasdan,
- *   faylni o'zgartirmasdan faqat ko'chiradi ("kodlangan" holat).
- * - Mos kelmasa: ustunlarni nomi bo'yicha moslab, namuna shakliga solib yangi
- *   fayl yasaydi ("tuzatildi" holat) va qaysi ustunlar topilmagani haqida
- *   ogohlantirish qaytaradi.
+ * Kelgan faylni namunaga solishtiradi va moslab saqlaydi.
+ * - Agar sarlavhalar (ustunlar) aynan namunaga mos kelsa ("kodlangan" holat) —
+ *   ustunlar bo'yicha hech qanday eslatma chiqmaydi.
+ * - Mos kelmasa ("tuzatildi" holat) — ustunlarni nomi/pozitsiyasi bo'yicha
+ *   moslab, namuna shakliga solib yangi fayl yasaydi.
+ * - Ikkala holatda ham: barcha javoblari 0 bo'lgan (testni ishlamagan)
+ *   o'quvchilarning qatori chiqarib tashlanadi, qolganlari qayta raqamlanadi.
  */
 async function processIncomingFile(inputPath, saveDir) {
   ensureDir(saveDir);
@@ -122,27 +122,66 @@ async function processIncomingFile(inputPath, saveDir) {
 
   const exactMatch = keysEqual(templateInfo.keys, incomingInfo.keys);
 
-  if (exactMatch) {
-    fs.copyFileSync(inputPath, finalPath);
-    return { finalName, status: 'kodlangan', warnings: [] };
-  }
-
   // --- Moslashtirish (mapping) ---
   const incomingColByKey = new Map();
   for (const entry of incomingInfo.keys) {
     if (!incomingColByKey.has(entry.key)) incomingColByKey.set(entry.key, entry.col);
   }
 
-  const warnings = [];
-  const missingTemplateKeys = [];
-  const mapping = []; // { templateCol, incomingCol|null }
-  for (const tEntry of templateInfo.keys) {
-    const incomingCol = incomingColByKey.has(tEntry.key) ? incomingColByKey.get(tEntry.key) : null;
-    mapping.push({ templateCol: tEntry.col, incomingCol, key: tEntry.key });
-    if (incomingCol === null) missingTemplateKeys.push(tEntry.key);
+  // Namunada bitta savol raqami bir necha marta takrorlansa (masalan 36-45
+  // ikki martadan), bu "qo'shaloq" ustunlar hisoblanadi. Ba'zi fayllarda esa
+  // bu qo'shaloqlar takrorlanmasdan, ketma-ket raqamlab yuboriladi
+  // (36,37,38...55 - 36 ikki marta yozish o'rniga). Shuning uchun bunday
+  // "qo'shaloq" ustunlarni raqami bo'yicha emas, QOLGAN ustunlar orasidan
+  // POZITSIYASI (tartib o'rni) bo'yicha moslaymiz.
+  const templateNumberCounts = {};
+  for (const e of templateInfo.keys) {
+    if (e.key.startsWith('num:')) {
+      const n = Number(e.key.split(':')[1]);
+      templateNumberCounts[n] = (templateNumberCounts[n] || 0) + 1;
+    }
   }
 
-  const usedIncomingCols = new Set(mapping.map((m) => m.incomingCol).filter((c) => c !== null));
+  const warnings = [];
+  const mapping = []; // { templateCol, incomingCol|null, key }
+  const usedIncomingCols = new Set();
+  const tailMappingEntries = [];
+
+  for (const tEntry of templateInfo.keys) {
+    const m = { templateCol: tEntry.col, incomingCol: null, key: tEntry.key };
+    mapping.push(m);
+
+    // Diqqat: text:no (№) va text:togrisi ustunlari pastda har doim qayta
+    // hisoblanadi (ketma-ket raqam / SUM formulasi), shuning uchun topilgan
+    // incomingCol qiymati yozishda ishlatilmaydi — lekin "ortiqcha/yo'q ustun"
+    // hisobi to'g'ri chiqishi uchun baribir shu yerda moslab, ishlatilgan deb
+    // belgilab qo'yamiz.
+    const num = tEntry.key.startsWith('num:') ? Number(tEntry.key.split(':')[1]) : null;
+    if (num !== null && templateNumberCounts[num] > 1) {
+      tailMappingEntries.push(m); // pastda pozitsiya bo'yicha to'ldiramiz
+      continue;
+    }
+
+    const incomingCol = incomingColByKey.has(tEntry.key) ? incomingColByKey.get(tEntry.key) : null;
+    m.incomingCol = incomingCol;
+    if (incomingCol !== null) usedIncomingCols.add(incomingCol);
+  }
+
+  const remainingNumericIncoming = incomingInfo.keys
+    .filter((e) => e.key.startsWith('num:') && !usedIncomingCols.has(e.col))
+    .sort((a, b) => a.col - b.col);
+
+  tailMappingEntries.forEach((m, i) => {
+    const src = remainingNumericIncoming[i];
+    if (src) {
+      m.incomingCol = src.col;
+      usedIncomingCols.add(src.col);
+    }
+  });
+
+  const missingTemplateKeys = mapping
+    .filter((m) => m.incomingCol === null && m.key !== 'text:no' && m.key !== 'text:togrisi')
+    .map((m) => m.key);
   const extraIncomingCols = incomingInfo.keys.filter((e) => !usedIncomingCols.has(e.col));
 
   if (missingTemplateKeys.length) {
@@ -163,17 +202,45 @@ async function processIncomingFile(inputPath, saveDir) {
   const lastQCol = Math.max(...questionTemplateCols);
   const togrisiCol = templateInfo.keys.find((e) => e.key === 'text:togrisi');
 
+  const questionMappings = mapping.filter((m) => m.key.startsWith('num:'));
+
   const outWb = await loadWorkbook(TEMPLATE_PATH);
   const outWs = outWb.worksheets[0];
 
+  // Namuna faylining o'zida sinov uchun yozilgan misol qatorlar (masalan
+  // "Namuna 1/2/3") bo'lishi mumkin — shular chiqish fayliga aralashib
+  // qolmasligi uchun, yozishdan oldin barcha eski ma'lumot qatorlarini
+  // (formatlashni buzmasdan, faqat qiymatlarini) tozalab tashlaymiz.
+  for (let r = templateInfo.headerRowIdx + 1; r <= outWs.rowCount; r++) {
+    const row = outWs.getRow(r);
+    for (let c = 1; c <= templateInfo.maxCol; c++) {
+      row.getCell(c).value = null;
+    }
+  }
+
+  let outIndex = 0; // chiqish faylida nechanchi qatorga yozilayotgani (0-based)
+  let skippedCount = 0;
+
   for (let i = 0; i < dataRowCount; i++) {
     const srcRow = incomingInfo.headerRowIdx + 1 + i;
-    const dstRow = templateInfo.headerRowIdx + 1 + i;
+
+    // Shu o'quvchining nechta savolga "1" (to'g'ri) javob bergani hisoblanadi.
+    let correctCount = 0;
+    for (const m of questionMappings) {
+      const value = m.incomingCol ? incomingWs.getRow(srcRow).getCell(m.incomingCol).value : null;
+      if (Number(value) === 1) correctCount++;
+    }
+    if (correctCount === 0) {
+      skippedCount++;
+      continue; // barcha javob 0 — testni ishlamagan, qatorni tashlab ketamiz
+    }
+
+    const dstRow = templateInfo.headerRowIdx + 1 + outIndex;
     const outRow = outWs.getRow(dstRow);
 
     for (const m of mapping) {
       if (m.key === 'text:no') {
-        outRow.getCell(m.templateCol).value = i + 1; // ketma-ket raqamlaymiz
+        outRow.getCell(m.templateCol).value = outIndex + 1; // ketma-ket raqamlaymiz
         continue;
       }
       if (m.key === 'text:togrisi') continue; // pastda formula bilan qo'yiladi
@@ -187,10 +254,15 @@ async function processIncomingFile(inputPath, saveDir) {
       };
     }
     outRow.commit();
+    outIndex++;
+  }
+
+  if (skippedCount > 0) {
+    warnings.push(`${skippedCount} ta o'quvchi testni ishlamagani uchun (barcha javoblar 0) ro'yxatdan chiqarib tashlandi.`);
   }
 
   await outWb.xlsx.writeFile(finalPath);
-  return { finalName, status: 'tuzatildi', warnings };
+  return { finalName, status: exactMatch ? 'kodlangan' : 'tuzatildi', warnings };
 }
 
 module.exports = { processIncomingFile };
