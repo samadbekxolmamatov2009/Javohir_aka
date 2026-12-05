@@ -109,17 +109,29 @@ async function loadWorkbook(filePath) {
 async function processIncomingFile(inputPath, saveDir) {
   ensureDir(saveDir);
 
+  const nextNumber = getNextNumber(saveDir);
+  const finalName = `${nextNumber}.xlsx`;
+  const finalPath = path.join(saveDir, finalName);
+
   const templateWb = await loadWorkbook(TEMPLATE_PATH);
   const templateWs = templateWb.worksheets[0];
   const templateInfo = loadHeaderInfo(templateWs);
 
-  const incomingWb = await loadWorkbook(inputPath);
-  const incomingWs = incomingWb.worksheets[0];
-  const incomingInfo = loadHeaderInfo(incomingWs);
-
-  const nextNumber = getNextNumber(saveDir);
-  const finalName = `${nextNumber}.xlsx`;
-  const finalPath = path.join(saveDir, finalName);
+  let incomingWb;
+  let incomingWs;
+  let incomingInfo;
+  try {
+    incomingWb = await loadWorkbook(inputPath);
+    incomingWs = incomingWb.worksheets[0];
+    incomingInfo = loadHeaderInfo(incomingWs);
+  } catch {
+    // Fayl ochilmadi — masalan parol bilan himoyalangan yoki eski .xls format.
+    // Buni xato sifatida ko'rsatmaymiz: ichiga umuman kirishga harakat
+    // qilmasdan, fayl qanday bo'lsa shundayligicha ko'chirib, raqam beramiz.
+    // Parolni olib tashlash keyinroq qo'lda qilinadi.
+    fs.copyFileSync(inputPath, finalPath);
+    return { finalName, status: 'parolli', warnings: [] };
+  }
 
   const exactMatch = keysEqual(templateInfo.keys, incomingInfo.keys);
 

@@ -169,17 +169,10 @@ bot.on('document', async (ctx) => {
     }
   } catch (err) {
     console.error('Xatolik:', err);
-    const msg = err.message || '';
-    let userMsg;
-    if (/central directory|not a valid zip|invalid signature/i.test(msg)) {
-      userMsg =
-        `❌ "${fileName}" ochilmadi — bu fayl PAROL bilan himoyalangan yoki eski .xls ` +
-        `formatda bo'lishi mumkin. Excel'da faylni oching, parolni (Himoya) olib tashlang ` +
-        `va qayta ".xlsx" sifatida saqlab, shundan keyin qayta yuboring.`;
-    } else {
-      userMsg = `❌ "${fileName}" faylini qabul qilishda xatolik yuz berdi:\n${msg}`;
-    }
-    await ctx.reply(userMsg, { reply_to_message_id: ctx.message.message_id });
+    await ctx.reply(
+      `❌ "${fileName}" faylini qabul qilishda xatolik yuz berdi:\n${err.message}`,
+      { reply_to_message_id: ctx.message.message_id }
+    );
   } finally {
     fs.unlink(tmpPath, () => {});
   }
