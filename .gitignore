@@ -1,4 +1,5 @@
 node_modules/
 saqlangan/
+data/
 test/tmp/
 *.log

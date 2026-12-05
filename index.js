@@ -3,8 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const https = require('https');
-const { Telegraf } = require('telegraf');
+const { Telegraf, Markup } = require('telegraf');
 const { processIncomingFile } = require('./src/excelHandler');
+const chatAuth = require('./src/chatAuth');
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const SAVE_DIR = path.resolve(process.env.SAVE_DIR || './saqlangan');
@@ -40,11 +41,83 @@ function downloadToFile(url, destPath) {
   });
 }
 
+async function sendConfirmPrompt(ctx, chatId) {
+  chatAuth.setStatus(chatId, 'pending');
+  await ctx.telegram.sendMessage(
+    chatId,
+    'Botni shu guruhga SIZ qo\'shdingizmi?\n\nFaqat guruh adminlari javob berishi mumkin. "Yo\'q" bosilsa, bot bu guruhda ishlamaydi va chiqib ketadi.',
+    Markup.inlineKeyboard([
+      Markup.button.callback('✅ Ha, men qo\'shdim', 'auth_yes'),
+      Markup.button.callback('❌ Yo\'q', 'auth_no'),
+    ])
+  );
+}
+
+async function isSenderAdmin(ctx) {
+  try {
+    const member = await ctx.telegram.getChatMember(ctx.chat.id, ctx.from.id);
+    return member.status === 'administrator' || member.status === 'creator';
+  } catch {
+    return false;
+  }
+}
+
+// Bot guruhga (yangidan) qo'shilganda, adminlardan tasdiq so'raydi.
+bot.on('my_chat_member', async (ctx) => {
+  const update = ctx.update.my_chat_member;
+  const chat = update.chat;
+  if (chat.type !== 'group' && chat.type !== 'supergroup') return;
+
+  const botId = ctx.botInfo.id;
+  if (update.new_chat_member.user.id !== botId) return;
+
+  const wasOut = ['left', 'kicked'].includes(update.old_chat_member.status);
+  const isIn = ['member', 'administrator'].includes(update.new_chat_member.status);
+
+  if (wasOut && isIn) {
+    if (ALLOWED_CHAT_ID) return; // bitta chatga qattiq bog'langan bo'lsa, so'rovsiz ishlaydi
+    await sendConfirmPrompt(ctx, chat.id);
+  }
+});
+
+bot.action('auth_yes', async (ctx) => {
+  if (!(await isSenderAdmin(ctx))) {
+    return ctx.answerCbQuery('Faqat guruh adminlari tasdiqlashi mumkin.', { show_alert: true });
+  }
+  chatAuth.setStatus(ctx.chat.id, 'yes');
+  await ctx.answerCbQuery('Tasdiqlandi ✅');
+  await ctx.editMessageText('✅ Tasdiqlandi. Bot shu guruhda ishlay boshladi.');
+});
+
+bot.action('auth_no', async (ctx) => {
+  if (!(await isSenderAdmin(ctx))) {
+    return ctx.answerCbQuery('Faqat guruh adminlari tasdiqlashi mumkin.', { show_alert: true });
+  }
+  chatAuth.setStatus(ctx.chat.id, 'no');
+  await ctx.answerCbQuery('Bekor qilindi.');
+  await ctx.editMessageText("❌ Bekor qilindi. Bot bu guruhda ishlamaydi, hozir chiqib ketadi.");
+  try {
+    await ctx.leaveChat();
+  } catch (err) {
+    console.error("Guruhdan chiqishda xatolik:", err.message);
+  }
+});
+
 bot.on('document', async (ctx) => {
   const doc = ctx.message.document;
   const chatId = String(ctx.chat.id);
 
-  if (ALLOWED_CHAT_ID && chatId !== ALLOWED_CHAT_ID) return;
+  if (!chatAuth.isAuthorized(chatId, ALLOWED_CHAT_ID)) {
+    const status = chatAuth.getStatus(chatId);
+    if (!ALLOWED_CHAT_ID && !status) {
+      // Bot qo'shilgani sababli my_chat_member kelmagan bo'lsa (masalan bot
+      // o'chiq paytda qo'shilgan bo'lsa), shu yerda so'rab qo'yamiz.
+      await sendConfirmPrompt(ctx, chatId);
+    } else if (status === 'pending') {
+      await ctx.reply('⏳ Avval guruh admini yuqoridagi xabarni tasdiqlashi kerak.');
+    }
+    return;
+  }
 
   const fileName = doc.file_name || '';
   const isExcel = EXCEL_EXT_RE.test(fileName) || EXCEL_MIME.has(doc.mime_type);
@@ -89,7 +162,7 @@ bot.catch((err) => {
 
 fs.mkdirSync(SAVE_DIR, { recursive: true });
 
-bot.launch().then(() => {
+bot.launch({ allowedUpdates: ['message', 'callback_query', 'my_chat_member'] }).then(() => {
   console.log('Bot ishga tushdi.');
   console.log('Fayllar saqlanadigan papka:', SAVE_DIR);
 });

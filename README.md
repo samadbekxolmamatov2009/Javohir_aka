@@ -10,6 +10,21 @@ Telegram guruhiga yuborilgan Excel (.xlsx) javob varaqalarini avtomatik qabul qi
 - Natija guruhda javob xabari sifatida yoziladi: fayl nomi va (agar tuzatilgan bo'lsa)
   qaysi ustunlar topilmagani haqida qisqa eslatma bilan.
 
+## Guruhga qo'shilganda tasdiqlash
+
+Bot biror guruhga qo'shilganda, avtomatik ravishda shu guruhga xabar yozadi:
+**"Botni shu guruhga SIZ qo'shdingizmi?"** — tugmalari bilan (✅ Ha / ❌ Yo'q).
+
+- Faqat shu guruhning **adminlari** javob bera oladi (boshqa a'zo bossa, "faqat admin
+  tasdiqlashi mumkin" degan ogohlantirish chiqadi).
+- **"Ha"** bosilsa — bot shu guruhda ishlay boshlaydi (Excel fayllarni qabul qiladi).
+- **"Yo'q"** bosilsa — bot bu guruhda ishlamaydi va **guruhdan chiqib ketadi**.
+- Admin javob berguncha, guruhga Excel fayl tashlansa ham, bot hali ishlamaydi —
+  "avval admin tasdiqlashi kerak" deb eslatib qo'yadi.
+
+(`.env` da `ALLOWED_CHAT_ID` to'ldirilgan bo'lsa, bot faqat o'sha bitta guruhda —
+so'rovsiz, avtomatik — ishlaydi; boshqa hech qaysi guruhda ishlamaydi.)
+
 ## 1. Botni Telegram'da yaratish
 
 1. Telegram'da **@BotFather**ga yozing, `/newbot` buyrug'ini yuboring, nom va username bering.
